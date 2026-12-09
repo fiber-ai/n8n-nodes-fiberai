@@ -61,6 +61,6 @@ Built with `@n8n/node-cli` 0.56 (n8nNodesApiVersion 1).
 
 ## Version history
 
-### 0.1.0
+### 0.1.1
 
 First version: search, company and person enrichment, contact reveal, credit balance.
