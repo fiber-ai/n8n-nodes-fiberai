@@ -1,6 +1,6 @@
 {
   "name": "@fiberai/n8n-nodes-fiberai",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "n8n community node for Fiber AI: company and people search, enrichment and contact reveal",
   "license": "MIT",
   "homepage": "https://fiber.ai",
