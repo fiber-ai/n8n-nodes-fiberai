@@ -20,7 +20,7 @@
       },
       "id": "6f1c2a10-0002-4c1e-9a01-000000000002",
       "name": "Find people",
-      "type": "n8n-nodes-fiberai.fiberAi",
+      "type": "@fiberai/n8n-nodes-fiberai.fiberAi",
       "typeVersion": 1,
       "position": [240, 0]
     },
@@ -36,7 +36,7 @@
       },
       "id": "6f1c2a10-0003-4c1e-9a01-000000000003",
       "name": "Reveal work email",
-      "type": "n8n-nodes-fiberai.fiberAi",
+      "type": "@fiberai/n8n-nodes-fiberai.fiberAi",
       "typeVersion": 1,
       "position": [480, 0]
     }

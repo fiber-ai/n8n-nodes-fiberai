@@ -1,4 +1,4 @@
-# n8n-nodes-fiberai
+# @fiberai/n8n-nodes-fiberai
 
 This is an n8n community node. It lets you use [Fiber AI](https://fiber.ai) in your n8n workflows.
 
@@ -8,7 +8,7 @@ Fiber AI is a B2B data platform for finding companies and people, enriching them
 
 ## Installation
 
-Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) in the n8n community nodes documentation and install `n8n-nodes-fiberai`.
+Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) in the n8n community nodes documentation and install `@fiberai/n8n-nodes-fiberai`.
 
 ## Operations
 

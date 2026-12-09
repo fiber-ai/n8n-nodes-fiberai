@@ -1,5 +1,5 @@
 {
-  "name": "n8n-nodes-fiberai",
+  "name": "@fiberai/n8n-nodes-fiberai",
   "version": "0.1.0",
   "description": "n8n community node for Fiber AI: company and people search, enrichment and contact reveal",
   "license": "MIT",
@@ -51,5 +51,8 @@
   },
   "peerDependencies": {
     "n8n-workflow": "*"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

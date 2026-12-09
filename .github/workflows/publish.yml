@@ -1,4 +1,4 @@
-# Publishes n8n-nodes-fiberai to npm when a version tag (e.g. 0.1.0) is pushed.
+# Publishes @fiberai/n8n-nodes-fiberai to npm when a version tag (e.g. 0.1.0) is pushed.
 #
 # Publishing uses npm Trusted Publishing (OIDC): there is no NPM_TOKEN secret.
 # npm's trusted publisher config for this package names this file, so keep the
@@ -73,4 +73,4 @@ jobs:
       - name: Release
         run: |
           npm run release
-          echo "### Published n8n-nodes-fiberai@$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Published @fiberai/n8n-nodes-fiberai@$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
