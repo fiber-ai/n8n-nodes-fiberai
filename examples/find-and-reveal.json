@@ -1,0 +1,54 @@
+{
+  "name": "Fiber AI: find people and reveal their work emails",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6f1c2a10-0001-4c1e-9a01-000000000001",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "resource": "search",
+        "operation": "naturalLanguage",
+        "query": "Heads of growth at Series A SaaS startups in New York",
+        "pageSize": 3,
+        "splitResults": true,
+        "options": {}
+      },
+      "id": "6f1c2a10-0002-4c1e-9a01-000000000002",
+      "name": "Find people",
+      "type": "n8n-nodes-fiberai.fiberAi",
+      "typeVersion": 1,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "reveal",
+        "linkedinUrl": "={{ $json.url || $json.primary_slug }}",
+        "getWorkEmails": true,
+        "getPersonalEmails": false,
+        "getPhoneNumbers": false,
+        "options": {}
+      },
+      "id": "6f1c2a10-0003-4c1e-9a01-000000000003",
+      "name": "Reveal work email",
+      "type": "n8n-nodes-fiberai.fiberAi",
+      "typeVersion": 1,
+      "position": [480, 0]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [[{ "node": "Find people", "type": "main", "index": 0 }]]
+    },
+    "Find people": {
+      "main": [[{ "node": "Reveal work email", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}

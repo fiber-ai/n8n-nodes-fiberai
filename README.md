@@ -26,6 +26,22 @@ Search results are split into one item per company or person. Turn off **Split R
 
 The node is marked `usableAsTool`, so it also works inside n8n AI Agent workflows.
 
+## Usage
+
+1. Add the **Fiber AI** node to a workflow and pick a resource and operation.
+2. Select your **Fiber AI API** credential (see below).
+3. Map fields from earlier nodes with expressions, for example `{{ $json.domain }}` for Company → Enrich.
+
+Each operation costs Fiber credits (see the table above). Start with a small **Page Size** while testing.
+
+## Example workflow
+
+[`examples/find-and-reveal.json`](examples/find-and-reveal.json) finds people with a natural-language search, then reveals a work email for each one:
+
+**Manual Trigger → Fiber AI (Search → Natural Language) → Fiber AI (Contact → Reveal)**
+
+To use it, open n8n, create a new workflow, open the **⋯** menu, choose **Import from File**, pick the JSON file, then select your Fiber AI credential on both Fiber AI nodes.
+
 ## Credentials
 
 1. Create an API key at [fiber.ai/app/api](https://fiber.ai/app/api). Keys start with `sk_live_`.
