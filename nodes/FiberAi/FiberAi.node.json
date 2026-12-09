@@ -1,5 +1,5 @@
 {
-	"node": "@fiberai/n8n-nodes-fiberai",
+	"node": "@fiberai/n8n-nodes-fiberai.fiberAi",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": [
