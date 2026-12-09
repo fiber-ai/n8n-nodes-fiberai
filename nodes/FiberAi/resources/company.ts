@@ -1,4 +1,5 @@
 import type { INodeProperties } from 'n8n-workflow';
+import { formatEnrichResponse, outputProperties } from '../shared/output';
 
 const showForCompany = { resource: ['company'] };
 const showForLookup = (lookupBy: string) => ({ ...showForCompany, lookupBy: [lookupBy] });
@@ -18,6 +19,7 @@ export const companyDescription: INodeProperties[] = [
 				description: 'Look up a company by domain, LinkedIn URL or name',
 				routing: {
 					request: { method: 'POST', url: '/v1/kitchen-sink/company', timeout: 30000 },
+					output: { postReceive: [formatEnrichResponse] },
 				},
 			},
 		],
@@ -42,8 +44,17 @@ export const companyDescription: INodeProperties[] = [
 		required: true,
 		default: '',
 		placeholder: 'e.g. stripe.com',
+		description: "The company's website domain, without https:// or a path",
 		displayOptions: { show: showForLookup('domain') },
-		routing: { send: { type: 'body', property: 'companyDomain.value' } },
+		routing: {
+			send: {
+				type: 'body',
+				property: 'companyDomain.value',
+				// Accept a full URL too: keep only the host, without "www."
+				value:
+					'={{ $value.trim().replace(/^https?:\\/\\//i, "").replace(/^www\\./i, "").split(/[\\/?#]/)[0].toLowerCase() }}',
+			},
+		},
 	},
 	{
 		displayName: 'LinkedIn URL',
@@ -57,7 +68,7 @@ export const companyDescription: INodeProperties[] = [
 			send: {
 				type: 'body',
 				property: 'companyIdentifier',
-				value: '={{ { identifier: "linkedinUrl", value: $value } }}',
+				value: '={{ { identifier: "linkedinUrl", value: $value.trim() } }}',
 			},
 		},
 	},
@@ -77,8 +88,9 @@ export const companyDescription: INodeProperties[] = [
 		type: 'number',
 		default: 1,
 		typeOptions: { minValue: 1, maxValue: 10 },
-		description: 'Max number of matches to return, best match first',
+		description: 'Max number of matches to return, best match first. Each match is its own item.',
 		displayOptions: { show: showForCompany },
 		routing: { send: { type: 'body', property: 'numCompanies' } },
 	},
+	...outputProperties(showForCompany),
 ];

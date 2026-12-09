@@ -1,4 +1,5 @@
 import type { INodeProperties } from 'n8n-workflow';
+import { formatEnrichResponse, outputProperties } from '../shared/output';
 
 const showForPerson = { resource: ['person'] };
 const showForLookup = (lookupBy: string) => ({ ...showForPerson, lookupBy: [lookupBy] });
@@ -18,6 +19,7 @@ export const personDescription: INodeProperties[] = [
 				description: 'Look up a person by LinkedIn URL, email, or name and company',
 				routing: {
 					request: { method: 'POST', url: '/v1/kitchen-sink/person', timeout: 60000 },
+					output: { postReceive: [formatEnrichResponse] },
 				},
 			},
 		],
@@ -30,8 +32,8 @@ export const personDescription: INodeProperties[] = [
 		default: 'linkedinUrl',
 		displayOptions: { show: showForPerson },
 		options: [
-			{ name: 'LinkedIn URL', value: 'linkedinUrl' },
 			{ name: 'Email', value: 'email' },
+			{ name: 'LinkedIn URL', value: 'linkedinUrl' },
 			{ name: 'Name and Company Domain', value: 'nameAndDomain' },
 		],
 	},
@@ -47,7 +49,7 @@ export const personDescription: INodeProperties[] = [
 			send: {
 				type: 'body',
 				property: 'profileIdentifier',
-				value: '={{ { identifier: "linkedinUrl", value: $value } }}',
+				value: '={{ { identifier: "linkedinUrl", value: $value.trim() } }}',
 			},
 		},
 	},
@@ -59,7 +61,7 @@ export const personDescription: INodeProperties[] = [
 		required: true,
 		default: '',
 		displayOptions: { show: showForLookup('email') },
-		routing: { send: { type: 'body', property: 'emailAddress' } },
+		routing: { send: { type: 'body', property: 'emailAddress', value: '={{ $value.trim() }}' } },
 	},
 	{
 		displayName: 'Full Name',
@@ -79,8 +81,16 @@ export const personDescription: INodeProperties[] = [
 		default: '',
 		placeholder: 'e.g. fiber.ai',
 		displayOptions: { show: showForLookup('nameAndDomain') },
-		routing: { send: { type: 'body', property: 'companyDomain.value' } },
+		routing: {
+			send: {
+				type: 'body',
+				property: 'companyDomain.value',
+				value:
+					'={{ $value.trim().replace(/^https?:\\/\\//i, "").replace(/^www\\./i, "").split(/[\\/?#]/)[0].toLowerCase() }}',
+			},
+		},
 	},
+	...outputProperties(showForPerson),
 	{
 		displayName: 'Options',
 		name: 'options',
@@ -90,27 +100,29 @@ export const personDescription: INodeProperties[] = [
 		displayOptions: { show: showForPerson },
 		options: [
 			{
-				displayName: 'Live Fetch',
-				name: 'liveFetch',
+				displayName: 'Detailed Education',
+				name: 'getDetailedEducation',
 				type: 'boolean',
 				default: false,
-				description: 'Whether to fetch the profile from LinkedIn in real time. Costs 2 extra credits.',
-				routing: { send: { type: 'body', property: 'liveFetch' } },
+				description: 'Whether to add school details to each education entry. Defaults to false.',
+				routing: { send: { type: 'body', property: 'getDetailedEducation' } },
 			},
 			{
 				displayName: 'Detailed Work Experience',
 				name: 'getDetailedWorkExperience',
 				type: 'boolean',
 				default: false,
-				description: 'Whether to add company domain, size and revenue to each job',
+				description: 'Whether to add company domain, size and revenue to each job. Defaults to false.',
 				routing: { send: { type: 'body', property: 'getDetailedWorkExperience' } },
 			},
 			{
-				displayName: 'Detailed Education',
-				name: 'getDetailedEducation',
+				displayName: 'Live Fetch',
+				name: 'liveFetch',
 				type: 'boolean',
 				default: false,
-				routing: { send: { type: 'body', property: 'getDetailedEducation' } },
+				description:
+					'Whether to fetch the profile from LinkedIn in real time. Costs 2 extra credits. Defaults to false.',
+				routing: { send: { type: 'body', property: 'liveFetch' } },
 			},
 			{
 				displayName: 'Max Results',
@@ -118,7 +130,7 @@ export const personDescription: INodeProperties[] = [
 				type: 'number',
 				default: 1,
 				typeOptions: { minValue: 1, maxValue: 10 },
-				description: 'Max number of matches to return',
+				description: 'Max number of matches to return. Each match is its own item. Defaults to 1.',
 				routing: { send: { type: 'body', property: 'numProfiles' } },
 			},
 		],

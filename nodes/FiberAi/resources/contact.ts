@@ -1,6 +1,30 @@
-import type { INodeProperties } from 'n8n-workflow';
+import {
+	NodeOperationError,
+	type IDataObject,
+	type IExecuteSingleFunctions,
+	type IHttpRequestOptions,
+	type INodeProperties,
+} from 'n8n-workflow';
 
 const showForContact = { resource: ['contact'] };
+
+/** Stop before spending credits when nothing would be revealed, and drop an empty company domain. */
+async function validateReveal(
+	this: IExecuteSingleFunctions,
+	requestOptions: IHttpRequestOptions,
+): Promise<IHttpRequestOptions> {
+	const body = (requestOptions.body ?? {}) as IDataObject;
+	const types = (body.enrichmentType ?? {}) as IDataObject;
+	if (!types.getWorkEmails && !types.getPersonalEmails && !types.getPhoneNumbers) {
+		throw new NodeOperationError(this.getNode(), 'Nothing selected to reveal', {
+			description:
+				"Turn on at least one of 'Get Work Emails', 'Get Personal Emails' or 'Get Phone Numbers'.",
+		});
+	}
+	const company = body.company as IDataObject | undefined;
+	if (company && !String(company.value ?? '').trim()) delete body.company;
+	return requestOptions;
+}
 
 export const contactDescription: INodeProperties[] = [
 	{
@@ -16,7 +40,11 @@ export const contactDescription: INodeProperties[] = [
 				action: 'Reveal emails and phone numbers for a person',
 				description: 'Get work email, personal email and phone for a LinkedIn profile',
 				routing: {
+					send: { preSend: [validateReveal] },
 					request: { method: 'POST', url: '/v1/contact-details/single', timeout: 120000 },
+					output: {
+						postReceive: [{ type: 'rootProperty', properties: { property: 'output.profile' } }],
+					},
 				},
 			},
 		],
@@ -31,13 +59,14 @@ export const contactDescription: INodeProperties[] = [
 		placeholder: 'e.g. https://www.linkedin.com/in/williamhgates',
 		description: 'Profile URL, slug, Sales Navigator URN or numeric user ID',
 		displayOptions: { show: showForContact },
-		routing: { send: { type: 'body', property: 'linkedinUrl' } },
+		routing: { send: { type: 'body', property: 'linkedinUrl', value: '={{ $value.trim() }}' } },
 	},
 	{
 		displayName: 'Get Work Emails',
 		name: 'getWorkEmails',
 		type: 'boolean',
 		default: true,
+		description: 'Whether to look for work emails. Costs 2 credits.',
 		displayOptions: { show: showForContact },
 		routing: { send: { type: 'body', property: 'enrichmentType.getWorkEmails' } },
 	},
@@ -46,6 +75,7 @@ export const contactDescription: INodeProperties[] = [
 		name: 'getPersonalEmails',
 		type: 'boolean',
 		default: false,
+		description: 'Whether to look for personal emails. Costs 2 credits.',
 		displayOptions: { show: showForContact },
 		routing: { send: { type: 'body', property: 'enrichmentType.getPersonalEmails' } },
 	},
@@ -54,6 +84,7 @@ export const contactDescription: INodeProperties[] = [
 		name: 'getPhoneNumbers',
 		type: 'boolean',
 		default: false,
+		description: 'Whether to look for phone numbers. Costs 3 credits.',
 		displayOptions: { show: showForContact },
 		routing: { send: { type: 'body', property: 'enrichmentType.getPhoneNumbers' } },
 	},
@@ -66,11 +97,27 @@ export const contactDescription: INodeProperties[] = [
 		displayOptions: { show: showForContact },
 		options: [
 			{
+				displayName: 'Current Company Domain',
+				name: 'companyDomain',
+				type: 'string',
+				default: '',
+				placeholder: 'e.g. openai.com',
+				description:
+					"Work emails that don't match this company are returned separately, in 'unmatchedWorkEmails'",
+				routing: {
+					send: {
+						type: 'body',
+						property: 'company',
+						value: '={{ { identifier: "domain", value: $value.trim() } }}',
+					},
+				},
+			},
+			{
 				displayName: 'Validation Patience',
 				name: 'patience',
 				type: 'options',
 				default: 'MEDIUM',
-				description: 'How long to wait for email validation. Higher is slower but more accurate.',
+				description: 'How long to spend checking that emails are deliverable. Higher is slower but more accurate.',
 				options: [
 					{ name: 'Extreme', value: 'EXTREME' },
 					{ name: 'High', value: 'HIGH' },
@@ -80,21 +127,6 @@ export const contactDescription: INodeProperties[] = [
 					{ name: 'Minimum', value: 'MINIMUM' },
 				],
 				routing: { send: { type: 'body', property: 'patience' } },
-			},
-			{
-				displayName: 'Current Company Domain',
-				name: 'companyDomain',
-				type: 'string',
-				default: '',
-				placeholder: 'e.g. openai.com',
-				description: 'Work emails that do not match this company go into unmatchedWorkEmails',
-				routing: {
-					send: {
-						type: 'body',
-						property: 'company',
-						value: '={{ { identifier: "domain", value: $value } }}',
-					},
-				},
 			},
 		],
 	},

@@ -15,14 +15,23 @@ Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes
 | Resource | Operation | Fiber endpoint | Cost |
 |---|---|---|---|
 | Search | Natural Language | `POST /v1/nlp-search/run` | 2 credits per query + 1 per result |
-| Search | Companies | `POST /v1/company-search` | per result |
-| Search | People | `POST /v1/people-search` | per result |
+| Search | Companies | `POST /v1/company-search` | 1 credit per result |
+| Search | People | `POST /v1/people-search` | 1 credit per result |
 | Company | Enrich (by domain, LinkedIn URL or name) | `POST /v1/kitchen-sink/company` | 2 credits |
 | Person | Enrich (by LinkedIn URL, email, or name + domain) | `POST /v1/kitchen-sink/person` | 2 credits (+2 with live fetch) |
 | Contact | Reveal (work email, personal email, phone) | `POST /v1/contact-details/single` | 2 to 5 credits |
 | Account | Get Credits | `GET /v1/get-org-credits` | free |
 
-Search results are split into one item per company or person. Turn off **Split Results Into Items** to get the raw response with `nextCursor` / `nextPageToken`, then pass it back in **Options → Next Page Cursor**.
+Every result is its own n8n item:
+
+- **Search:** set a **Limit**, or turn on **Return All** to follow Fiber's pages until there are no more. Return All uses one credit per result, so use it with care.
+- **Search, Company → Enrich, Person → Enrich:** pick an **Output**:
+  - **Simplified** (default): the 10 most useful fields, flattened, such as `name`, `domain`, `linkedin_url` and `current_title`
+  - **Raw**: every field Fiber returns
+  - **Selected Fields**: only the fields you list, such as `headline, current_job.title`. The LinkedIn slug is always included.
+- **Contact → Reveal:** returns the person's `emails` and `phoneNumbers`. It stops with a message, before spending credits, if none of the three reveal options is on.
+
+Company filters and people filters differ, so each filter search has its own **Filters (JSON)** field with a working example. Every filter is listed in [Fiber's API docs](https://api.fiber.ai/ai-docs/index.md).
 
 The node is marked `usableAsTool`, so it also works inside n8n AI Agent workflows.
 
@@ -32,7 +41,7 @@ The node is marked `usableAsTool`, so it also works inside n8n AI Agent workflow
 2. Select your **Fiber AI API** credential (see below).
 3. Map fields from earlier nodes with expressions, for example `{{ $json.domain }}` for Company → Enrich.
 
-Each operation costs Fiber credits (see the table above). Start with a small **Page Size** while testing.
+Each operation costs Fiber credits (see the table above). Keep **Limit** small while testing.
 
 ## Example workflow
 
