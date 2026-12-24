@@ -1,61 +1,131 @@
-# Publishes @fiberai/n8n-nodes-fiberai to npm when a version tag (e.g. 0.1.0) is pushed.
+# Publishes @fiberai/n8n-nodes-fiberai to npm, triggered manually with a
+# version tag (e.g. 0.1.4) after `npm run release` has pushed that tag.
 #
 # Publishing uses npm Trusted Publishing (OIDC): there is no NPM_TOKEN secret.
 # npm's trusted publisher config for this package names this file, so keep the
 # filename and keep publishing in this workflow only.
+#
+# SECURITY MODEL (FIB-23379 / pentest PF-20): npm does not check which branch
+# a tag was cut from, and for a tag push GitHub reads this workflow file from
+# the commit the tag points at. A tag-push trigger would therefore let the
+# tagged commit publish itself with its own, possibly guard-free, copy of this
+# file: the code under review would authorize itself. This workflow no longer
+# triggers on tag pushes at all — pushing a tag starts nothing — and only
+# publishes from a workflow_dispatch. Every gate below is code from the ref
+# the run was dispatched on (normally the reviewed main branch), and the
+# tagged code is checked out only after the gates pass.
 #
 # n8n requires community nodes to be published from GitHub Actions with npm
 # provenance before they can be verified. `n8n-node release` adds provenance
 # only when it detects GITHUB_ACTIONS, so never publish a real version locally.
 #
 # Release: on an up-to-date main, run `npm run release`. It lints, builds,
-# bumps the version, updates CHANGELOG.md, commits, tags and pushes; the tag
-# push starts this workflow.
+# bumps the version, updates CHANGELOG.md, commits, tags and pushes. The tag
+# push no longer publishes anything; then start this workflow with:
+#   gh workflow run publish.yml --ref main -f tag=<version>
+#
+# MANUAL SETUP (one-time, in this order — done out of order the next release
+# either loses its protection or breaks):
+#   1. Create a GitHub environment named `npm-publish` with required
+#      reviewers, "Prevent self-review" on and administrator bypass off.
+#      Leave its deployment branch/tag policies empty (or allow `main`):
+#      publish runs are dispatched from main, so a tag-only deployment rule
+#      would block every release. Until the environment exists, the first run
+#      referencing it silently creates an unprotected one.
+#   2. Merge this workflow.
+#   3. Name the `npm-publish` environment in npm's trusted-publisher settings
+#      for @fiberai/n8n-nodes-fiberai, so npm only issues a publish token to
+#      runs in that environment.
+#
+# RESIDUAL RISK: workflow_dispatch accepts any --ref, and GitHub runs the copy
+# of this file found on that ref, so a run dispatched from an unreviewed
+# branch executes whatever gates that branch's copy contains. The enforced
+# backstop is the `npm-publish` environment with required reviewers (steps
+# 1 and 3 above): once it exists and npm's trusted-publisher settings name it,
+# nothing publishes until a reviewer approves the run, and "Prevent
+# self-review" stops the dispatcher approving their own. Until both exist,
+# trust in main's copy of this file is the only control.
 
 name: Publish
 
 on:
-  push:
-    tags:
-      # Matches 0.1.0, 1.2.3, 2.0.0-rc.1, etc.
-      - '*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to publish (e.g. 0.1.4). Must match package.json and point at a commit on main.'
+        required: true
+        type: string
 
 concurrency:
   group: npm-publish
   cancel-in-progress: false
 
 jobs:
+  # Runs from the ref the workflow was dispatched on (normally main), never
+  # from the tag, so a tag cannot supply its own authorization. Its result is
+  # visible to the environment reviewers before they approve the publish job.
+  verify:
+    name: Verify tag is on main and matches package.json
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Full history so the gate can test whether the tag's commit is an
+          # ancestor of main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse tags that are not on main or do not match package.json
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$RELEASE_TAG" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag must look like 1.2.3 or 1.2.3-rc.1, got: $RELEASE_TAG"
+            exit 1
+          fi
+          git fetch --no-tags origin main "refs/tags/$RELEASE_TAG"
+          TAG_COMMIT=$(git rev-parse "$RELEASE_TAG^{commit}")
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+            echo "::error::tag $RELEASE_TAG points at commit $TAG_COMMIT, which is not on main"
+            exit 1
+          fi
+          PKG_VERSION=$(git show "$TAG_COMMIT:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
+          if [ "$RELEASE_TAG" != "$PKG_VERSION" ]; then
+            echo "::error::tag $RELEASE_TAG does not match package.json version $PKG_VERSION on the tagged commit"
+            exit 1
+          fi
+          echo "Tag $RELEASE_TAG verified: points at $TAG_COMMIT, which is on main and matches package.json"
+
   publish:
     name: Publish to npm
+    needs: verify
     runs-on: ubuntu-latest
+
+    # Required reviewers on this environment are the human backstop (see
+    # MANUAL SETUP above): once npm's trusted-publisher settings name this
+    # environment, no run publishes until a reviewer approves it.
+    environment: npm-publish
 
     permissions:
       contents: read
       id-token: write
 
     steps:
-      - uses: actions/checkout@v4
+      # From here the build operates on the tagged commit — the code being
+      # published — checked out only after the gates above have passed.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: ${{ inputs.tag }}
           fetch-depth: 0
           persist-credentials: false
 
-      # npm does not check which branch a tag was cut from, so without this a
-      # tag pushed on a feature branch would publish unreviewed code as `latest`.
-      - name: Refuse tags that are not on main or do not match package.json
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_REF_NAME" != "$PKG_VERSION" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION"
-            exit 1
-          fi
-          git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::tag $GITHUB_REF_NAME points at a commit that is not on main"
-            exit 1
-          fi
-
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 'lts/*'
           registry-url: 'https://registry.npmjs.org/'
@@ -71,6 +141,8 @@ jobs:
 
       # Runs lint and build, then `npm publish` with NPM_CONFIG_PROVENANCE=true.
       - name: Release
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           npm run release
-          echo "### Published @fiberai/n8n-nodes-fiberai@$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Published @fiberai/n8n-nodes-fiberai@$RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
