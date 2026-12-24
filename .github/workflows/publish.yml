@@ -27,11 +27,12 @@
 # MANUAL SETUP (one-time, in this order — done out of order the next release
 # either loses its protection or breaks):
 #   1. Create a GitHub environment named `npm-publish` with required
-#      reviewers, "Prevent self-review" on and administrator bypass off.
-#      Leave its deployment branch/tag policies empty (or allow `main`):
-#      publish runs are dispatched from main, so a tag-only deployment rule
-#      would block every release. Until the environment exists, the first run
-#      referencing it silently creates an unprotected one.
+#      reviewers, "Prevent self-review" on and administrator bypass off, and
+#      restrict its deployment branches to `main` only — publish runs are
+#      dispatched from main, so anything broader just widens the attack
+#      surface, and a tag-only rule would block every release. Until the
+#      environment exists, the first run referencing it silently creates an
+#      unprotected one.
 #   2. Merge this workflow.
 #   3. Name the `npm-publish` environment in npm's trusted-publisher settings
 #      for @fiberai/n8n-nodes-fiberai, so npm only issues a publish token to
@@ -68,6 +69,11 @@ jobs:
     name: Verify tag is on main and matches package.json
     runs-on: ubuntu-latest
 
+    # The exact commit the publish job must check out, resolved and validated
+    # here so the tag name is never re-resolved after the gates pass.
+    outputs:
+      verified_sha: ${{ steps.verify-tag.outputs.verified_sha }}
+
     permissions:
       contents: read
 
@@ -80,6 +86,7 @@ jobs:
           persist-credentials: false
 
       - name: Refuse tags that are not on main or do not match package.json
+        id: verify-tag
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
@@ -99,6 +106,11 @@ jobs:
             echo "::error::tag $RELEASE_TAG does not match package.json version $PKG_VERSION on the tagged commit"
             exit 1
           fi
+          # The publish job checks out this exact SHA, never the tag name: a
+          # bare name could resolve differently (a same-named branch wins over
+          # a tag) and tags are mutable, so one moved between jobs would
+          # change what gets published.
+          echo "verified_sha=$TAG_COMMIT" >> "$GITHUB_OUTPUT"
           echo "Tag $RELEASE_TAG verified: points at $TAG_COMMIT, which is on main and matches package.json"
 
   publish:
@@ -116,11 +128,15 @@ jobs:
       id-token: write
 
     steps:
-      # From here the build operates on the tagged commit — the code being
-      # published — checked out only after the gates above have passed.
+      # From here the build operates on the verified commit — the code being
+      # published — checked out only after the gates above have passed, and
+      # pinned to the exact SHA the verify job validated. Never resolve the
+      # bare tag name here: checkout prefers a same-named branch over a tag,
+      # and a tag moved after verification would otherwise swap the code out
+      # from under the gates.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.verify.outputs.verified_sha }}
           fetch-depth: 0
           persist-credentials: false
 
